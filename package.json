@@ -1,0 +1,22 @@
+{
+  "name": "buildbattles",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/client/tsconfig.json",
+    "sim": "bun run packages/sim/src/cli.ts",
+    "dev:client": "bun run --cwd packages/client dev",
+    "dev:server": "bun run --cwd packages/server dev",
+    "migrate": "bun run packages/db/src/migrate.ts",
+    "build:client": "bun run --cwd packages/client build"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.7.2"
+  }
+}

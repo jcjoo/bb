@@ -1,0 +1,93 @@
+# ---------------------------------------------------------------------------
+# Build Battles — stack completa.
+#
+#   docker compose up --build
+#   → cliente  http://localhost:8080
+#   → servidor http://localhost:3000
+#
+# O serviço `migrate` roda uma vez e sai; o servidor só sobe depois que ele termina com
+# sucesso. Isso é o que evita a corrida clássica de subir a aplicação contra um banco sem
+# schema — `depends_on: service_healthy` garante que o Postgres aceita conexões, não que as
+# tabelas existem.
+# ---------------------------------------------------------------------------
+
+name: buildbattles
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-buildbattles}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-buildbattles}
+      POSTGRES_DB: ${POSTGRES_DB:-buildbattles}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # `-d` explícito: sem ele o pg_isready checa o banco `postgres`, que existe antes do
+      # nosso e deixaria o healthcheck passar cedo demais.
+      test:
+        ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-buildbattles} -d ${POSTGRES_DB:-buildbattles}']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    command: ['bun', 'run', 'packages/db/src/migrate.ts']
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-buildbattles}:${POSTGRES_PASSWORD:-buildbattles}@postgres:5432/${POSTGRES_DB:-buildbattles}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  server:
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-buildbattles}:${POSTGRES_PASSWORD:-buildbattles}@postgres:5432/${POSTGRES_DB:-buildbattles}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?defina BETTER_AUTH_SECRET no .env — gere com "openssl rand -base64 32"}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      # As migrações já rodaram no serviço dedicado; repetir aqui só cria contenção quando
+      # há mais de uma réplica do servidor.
+      AUTO_MIGRATE: 'false'
+    ports:
+      - '${SERVER_PORT:-3000}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "await fetch('http://localhost:3000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  client:
+    build:
+      context: .
+      dockerfile: docker/client.Dockerfile
+      args:
+        VITE_SERVER_URL: ${PUBLIC_SERVER_URL:-http://localhost:3000}
+    restart: unless-stopped
+    ports:
+      - '${CLIENT_PORT:-8080}:80'
+    depends_on:
+      server:
+        condition: service_started
+
+volumes:
+  postgres-data:

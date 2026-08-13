@@ -1,0 +1,33 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "bun"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@bb/engine": [
+        "packages/engine/src/index.ts"
+      ],
+      "@bb/content": [
+        "packages/content/src/index.ts"
+      ],
+      "@bb/sim": [
+        "packages/sim/src/index.ts"
+      ],
+      "@bb/db": [
+        "packages/db/src/index.ts"
+      ],
+      "@bb/server": [
+        "packages/server/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*",
+    "packages/*/test/**/*"
+  ],
+  "exclude": [
+    "packages/client/**"
+  ]
+}

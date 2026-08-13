@@ -1,0 +1,20 @@
+/*
+ * Folha raiz.
+ *
+ * A ordem é o contrato: fundação, combate, casca.
+ *
+ *   base.css    tokens e elementos. Congelado — a arena lê tudo daqui.
+ *   combat.css  a tela de batalha inteira, intocada. Tabuleiro, iniciativa, painel de turno,
+ *               registro, menu de unidade, duelo, vitória.
+ *   shell.css   todo o resto, redesenhado: moldura, acervo, editor de build, ficha, saguão,
+ *               salas, simulação e entrada.
+ *
+ * A casca tem namespace próprio (`.plate`, `.btn`, `.field`, `.track`, `.gauge`) em vez de
+ * redefinir os seletores genéricos. O motivo é concreto: `.ghost` era ao mesmo tempo a prévia
+ * de movimento no tabuleiro — absoluta — e o botão secundário do editor, e era por isso que
+ * "+ Misturar outra classe" aparecia flutuando no meio da tela de atributos.
+ */
+
+@import './styles/base.css';
+@import './styles/combat.css';
+@import './styles/shell.css';

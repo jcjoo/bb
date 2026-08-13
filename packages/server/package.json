@@ -1,0 +1,20 @@
+{
+  "name": "@bb/server",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts"
+  },
+  "dependencies": {
+    "@bb/content": "*",
+    "@bb/db": "*",
+    "@bb/engine": "*",
+    "better-auth": "^1.2.7",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.11.10"
+  }
+}

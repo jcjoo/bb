@@ -1,0 +1,29 @@
+/*
+ * Estilo do harness de desenvolvimento, e só dele.
+ *
+ * Vive em arquivo separado porque `styles.css` é compartilhado com o app e vai inteiro para o
+ * bundle de produção — a barra de preview ficava lá dentro, entregue a quem joga, para nunca
+ * ser usada. Importado apenas por `preview.tsx`, que não está em `rollupOptions.input`, este
+ * arquivo não é sequer lido pelo build.
+ */
+
+.preview-bar {
+  position: fixed;
+  top: 8px;
+  right: 12px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: #0b0e14e6;
+  border: 1px dashed var(--line-strong);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.preview-bar button {
+  padding: 3px 9px;
+  font-size: 11px;
+}

@@ -1,0 +1,277 @@
+/* ==========================================================================
+ * Fundação — tokens e elementos.
+ *
+ * Este arquivo é **congelado do ponto de vista do combate**: `combat.css` desenha em cima
+ * dele, e qualquer mudança aqui chega na arena. Os tokens abaixo da linha "casca" são os
+ * novos, usados só pela casca (`shell.css`) — é por isso que eles existem em vez de a casca
+ * simplesmente redefinir `--bg` e `--font`.
+ *
+ * A regra prática: se um seletor aparece em algum componente de combate, ele mora aqui ou em
+ * `combat.css` e não se mexe. A casca tem namespace próprio (`.plate`, `.btn`, `.field`).
+ * ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #14161c;
+  --bg-raised: #1c1f27;
+  --bg-sunken: #101218;
+  --line: #2b303c;
+  --line-strong: #3b4252;
+  --text: #e6e8ee;
+  --text-dim: #98a0b3;
+  --text-faint: #6b7385;
+
+  --team-a: #4f9dea;
+  --team-a-soft: #4f9dea22;
+  --team-b: #e06a5c;
+  --team-b-soft: #e06a5c22;
+
+  --move: #4f9dea;
+  --attack: #e06a5c;
+  --skill: #c58af0;
+
+  --plain: #232833;
+  --rough: #2c3a2e;
+  --wall: #454b5a;
+  --breakable: #6b563a;
+
+  --hp: #5fbf7a;
+  --hp-low: #e0b35c;
+  --hp-critical: #e06a5c;
+
+  --radius: 6px;
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+
+  /*
+   * Placas de ficha.
+   *
+   * O sprite deixou de herdar a cor do time (ver `sprites.tsx`), então quem carrega a
+   * identidade agora é a placa atrás dele. Ela vive aqui e não em cada lugar que desenha um
+   * retrato porque são sete lugares — tabuleiro, fita de iniciativa, menu, acervo, editor — e
+   * a cor do time é a mesma decisão em todos.
+   */
+  --plate-a: radial-gradient(120% 100% at 50% 0%, #4f9dea 0%, #274563 62%, #16222f 100%);
+  --plate-b: radial-gradient(120% 100% at 50% 0%, #e06a5c 0%, #6a2f2b 62%, #2c1613 100%);
+  --plate-neutral: radial-gradient(120% 100% at 50% 0%, #39445a 0%, #232a38 60%, #171c26 100%);
+
+  /* Lado da casa do tabuleiro. Era 46 px fixo no JS; virou variável quando a arena passou a
+     ocupar a tela inteira e sobrou espaço para o sprite crescer. A arremetida do golpe é
+     calculada como fração dela (ver `Board.tsx`). */
+  --tile: 54px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--line);
+  border-color: var(--line-strong);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--team-a);
+  border-color: var(--team-a);
+  color: #0b1017;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #62a9ee;
+  border-color: #62a9ee;
+}
+
+button.danger:hover:not(:disabled) {
+  background: #e06a5c22;
+  border-color: var(--team-b);
+}
+
+input,
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: 18px;
+}
+h2 {
+  font-size: 15px;
+}
+h3 {
+  font-size: 13px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+
+/* ═══════════════════════════════════════════════════ trilha = régua
+
+   A trilha é um instrumento de medição, não uma fileira de cartões. Cem
+   pontos cabem numa régua; não cabem em cem caixas — a versão anterior
+   rolava horizontalmente sem fim e cortava os nomes.
+
+   Traço fino = 1 ponto de atributo, colorido pelo atributo.
+   Traço alto = habilidade, colorido pela têmpera do tier.
+
+   A cor da têmpera vem da metalurgia: aço revenido corre por palha, bronze,
+   violeta e azul, e cada cor marca uma temperatura. Aqui marca profundidade —
+   é a mesma informação que o número do tier, lida antes dele. */
+
+:root {
+  --straw: #e0b15c;
+  --bronze: #cd7a45;
+  --violet: #a483c4;
+  --temper: #6a9ad6;
+
+  --s-hp: #5cb87f;
+  --s-atk: #cd7a45;
+  --s-spatk: #a483c4;
+  --s-def: #7d8ca6;
+  --s-res: #45b0b8;
+  --s-spd: #e0b15c;
+}
+
+/* ═══════════════════════════════════════════════════════════════ casca
+ *
+ * Tokens que só a casca usa. Eles existem separados dos de cima porque a arena lê os de cima:
+ * mudar `--bg-raised` para deixar o editor mais escuro mudaria a fita de iniciativa junto.
+ *
+ * A paleta é de bancada: chão fundo, placas de aço um passo acima dele, canaletas afundadas
+ * onde as réguas correm. **Nenhum matiz é gasto em decoração** — verde e vermelho são as cores
+ * de ponto, as têmperas são profundidade de trilha, e a cor de ação é aço polido, sem matiz
+ * nenhum. É o que permite ler cor como informação no editor inteiro.
+ */
+
+:root {
+  --ink: #0b0d12;
+  --ink-lift: #10131a;
+  --plate: #171b23;
+  --plate-lit: #1e232d;
+  --well: #0e1117;
+  --rule: #262b36;
+  --rule-lit: #39414f;
+
+  --steel: #e3e8f0;
+  --steel-dim: #aab4c4;
+  --on-steel: #0c0f14;
+
+  --ui-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ui-display: 'Barlow Condensed', 'Oswald', ui-sans-serif, system-ui, sans-serif;
+  --ui-num: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* A corrida da têmpera. As paradas caem onde `temper()` troca de faixa em BuildEditor.tsx:
+     palha até 20, bronze até 50, violeta até 80, azul daí em diante. É a mesma informação que
+     o número do tier, lida como temperatura. */
+  --temper-run: linear-gradient(
+    90deg,
+    #c9974a 0%,
+    var(--straw) 12%,
+    var(--bronze) 34%,
+    var(--violet) 64%,
+    var(--temper) 88%,
+    #8fbdf0 100%
+  );
+}
+
+.panel {
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.panel + .panel {
+  margin-top: 14px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panel-head h3 {
+  margin: 0;
+}
+
+.panel-head .spacer {
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.muted {
+  color: var(--text-dim);
+}
+.faint {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.errors {
+  background: #e06a5c18;
+  border: 1px solid #e06a5c55;
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #f0a79c;
+}
+

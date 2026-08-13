@@ -1,0 +1,1760 @@
+/* ==========================================================================
+ * A casca — tudo que não é combate.
+ *
+ * O editor de build é a tela principal do jogo ("o combate é o teste, a build é o jogo"), e o
+ * que ela precisa parecer é uma **bancada de forja**: chão fundo, placas de aço um passo acima
+ * dele, e canaletas afundadas onde as réguas correm. Densa, medida, sem cor gasta à toa.
+ *
+ * Três regras carregam o resto:
+ *
+ *   1. **Cor é informação e nada mais.** Verde e vermelho são as cores de ponto; palha, bronze,
+ *      violeta e azul são a têmpera, que marca profundidade de trilha. A cor de *ação* é aço
+ *      polido — sem matiz. Um botão azul roubaria um matiz que o jogo usa para dizer "time".
+ *   2. **A régua da trilha desenha os cem pontos.** Não é uma barra de progresso: cada ponto
+ *      aparece na cor que aquela classe concede naquele ponto, apagado à frente do investido e
+ *      aceso atrás. É o instrumento que responde "o que eu compro se eu subir mais dez".
+ *   3. **A ficha não sai da tela.** Ela é o resultado de tudo que a bancada faz; um resultado
+ *      que rola para fora enquanto se mexe no controle que o move não é resultado.
+ *
+ * Namespace próprio de propósito: `.plate`, `.btn`, `.field`, `.track`, `.gauge`. Os seletores
+ * genéricos antigos (`.panel`, `.ghost`, `.chip`, `.bar`) são do combate e ficam onde estão —
+ * foi a colisão entre `.ghost` (a prévia de movimento no tabuleiro, absoluta) e `button.ghost`
+ * que jogava "+ Misturar outra classe" no meio da tela.
+ * ========================================================================== */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--ink);
+  font-family: var(--ui-sans);
+}
+
+/* --------------------------------------------------------------- moldura */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 56px;
+  padding: 0 20px;
+  background: linear-gradient(180deg, #191d26 0%, #12151c 100%);
+  border-bottom: 1px solid #000;
+  box-shadow:
+    inset 0 1px 0 #ffffff0e,
+    0 1px 0 #00000080,
+    0 14px 30px -26px #000;
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Duas lâminas cruzadas. Gradiente e não arquivo: numa marca de 22 px o SVG não paga o pedido. */
+.mark-glyph {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 3px;
+  border: 1px solid var(--rule);
+  background:
+    linear-gradient(45deg, transparent 45%, var(--team-a) 45% 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, var(--team-b) 45% 55%, transparent 55%),
+    var(--well);
+}
+
+.mark-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  font-family: var(--ui-display);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.mark-text em {
+  font-family: var(--ui-sans);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text-faint);
+  margin-top: 2px;
+}
+
+.nav {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 100%;
+  margin-left: auto;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  padding: 0 15px;
+  color: var(--text-dim);
+  text-decoration: none;
+  font-family: var(--ui-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  border-bottom: 2px solid transparent;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+.nav-link:hover {
+  color: var(--text);
+}
+
+/* O sublinhado de aço é o único indicador: caixa acesa atrás da aba competiria com as placas. */
+.nav-link.is-on {
+  color: var(--text);
+  border-bottom-color: var(--steel);
+}
+
+.rail-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.who {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 22px 20px 56px;
+}
+
+/* ------------------------------------------------------------------ placas */
+
+.plate {
+  position: relative;
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 15px 16px 16px;
+  /* Bisel: luz na aresta de cima, sombra na de baixo. É o que faz a placa ter espessura sem
+     precisar de sombra projetada, que a esta densidade viraria sujeira. */
+  box-shadow:
+    inset 0 1px 0 #ffffff0a,
+    inset 0 -1px 0 #00000040;
+}
+
+.plate + .plate {
+  margin-top: 14px;
+}
+
+.plate-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.plate-title {
+  margin: 0;
+  font-family: var(--ui-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+/* A linha condutora entre o rótulo e o número. É a convenção de folha de especificação: o
+   olho anda do nome até o valor sem procurar a coluna. */
+.plate-rule {
+  flex: 1;
+  height: 1px;
+  min-width: 12px;
+  background: linear-gradient(90deg, var(--rule), #ffffff08);
+  transform: translateY(-3px);
+}
+
+.plate-note {
+  margin: -2px 0 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-faint);
+  max-width: 68ch;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.tabular {
+  font-family: var(--ui-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'zero' 1;
+}
+
+/* ----------------------------------------------------------------- botões */
+
+.btn {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--plate-lit);
+  border: 1px solid var(--rule-lit);
+  border-radius: 3px;
+  padding: 6px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 #ffffff0c;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.btn:hover:not(:disabled) {
+  background: #262c37;
+  border-color: #4a5464;
+}
+
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Aço polido. A ação principal não gasta matiz nenhum — todos eles já significam alguma coisa
+   dentro do jogo. */
+.btn.is-steel {
+  color: var(--on-steel);
+  font-weight: 600;
+  background: linear-gradient(180deg, #f2f5fa 0%, var(--steel) 45%, #c2cbd9 100%);
+  border-color: #f4f7fb;
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.btn.is-steel:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fff 0%, #eef2f8 45%, #cdd6e3 100%);
+}
+
+.btn.is-danger:hover:not(:disabled) {
+  color: #f3aaa0;
+  background: #e06a5c1c;
+  border-color: #e06a5c66;
+}
+
+.btn.is-on {
+  color: var(--text);
+  background: var(--well);
+  border-color: var(--rule-lit);
+  box-shadow: inset 0 1px 3px #0009;
+}
+
+.btn-block {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.btn-icon {
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-faint);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.btn-icon:hover {
+  color: #f3aaa0;
+  background: #e06a5c18;
+}
+
+/* ------------------------------------------------------------------ campos */
+
+.field {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--well);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 6px 9px;
+  box-shadow: inset 0 1px 2px #00000050;
+}
+
+.field:focus-visible,
+.btn:focus-visible,
+.btn-icon:focus-visible {
+  outline: 2px solid var(--steel);
+  outline-offset: 1px;
+}
+
+select.field {
+  padding-right: 6px;
+  cursor: pointer;
+}
+
+.field-set {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-set > span {
+  font-family: var(--ui-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.field-set em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+  line-height: 1.45;
+}
+
+.check input {
+  margin: 2px 0 0;
+  accent-color: var(--steel);
+  flex: none;
+}
+
+/* Passo de ±1. Os dois botões e o número formam uma peça só, com o número no meio em mono —
+   é ele que se lê, não os botões. */
+.spin {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  border: 1px solid var(--rule-lit);
+  border-radius: 3px;
+  background: var(--well);
+  overflow: hidden;
+}
+
+.spin button {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  width: 26px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.spin button:hover:not(:disabled) {
+  background: var(--plate-lit);
+  color: var(--text);
+}
+
+.spin button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.spin-val {
+  min-width: 38px;
+  padding: 4px 2px;
+  text-align: center;
+  font-family: var(--ui-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 500;
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+}
+
+/* Saldo. Verde-cinza quando fecha, aço quando sobra, vermelho quando estoura. */
+.tally {
+  font-family: var(--ui-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.tally b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.tally strong {
+  font-weight: 500;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #ffffff10;
+  color: var(--text);
+}
+
+.tally.is-done b {
+  color: var(--s-hp);
+}
+
+.tally.is-over strong {
+  background: #e06a5c26;
+  color: #f0a79c;
+}
+
+/* ========================================================================== */
+/* Bancada — a grade de três colunas do editor                                */
+/* ========================================================================== */
+
+.bench {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) 316px;
+  gap: 16px;
+  align-items: start;
+}
+
+/* As duas laterais acompanham a rolagem: o acervo é a navegação e a ficha é o resultado, e
+   nenhum dos dois deve sair da tela enquanto se mexe no meio. */
+.bench-rail,
+.bench-sheet {
+  position: sticky;
+  top: 78px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-lit) transparent;
+}
+
+/* A coluna do meio tem largura máxima porque as linhas de atributo são réguas: esticadas até
+   1000 px, o nome fica a meio metro do número que ele nomeia. */
+.bench-main {
+  min-width: 0;
+  max-width: 780px;
+}
+
+@media (max-width: 1360px) {
+  .bench {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .bench-sheet {
+    grid-column: 1 / -1;
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .bench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bench-rail {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* ------------------------------------------------------------------ acervo */
+
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 -4px;
+}
+
+.char-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-left: 2px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.char-card:hover {
+  background: #ffffff07;
+}
+
+.char-card.is-on {
+  background: var(--well);
+  border-color: var(--rule);
+  border-left-color: var(--steel);
+}
+
+.char-plate {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 3px;
+  border: 1px solid var(--rule);
+  background: var(--plate-neutral);
+  overflow: hidden;
+}
+
+.char-plate.is-lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 4px;
+}
+
+.char-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.char-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.char-line {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.char-card.is-on .char-line {
+  color: var(--text-dim);
+}
+
+/* ------------------------------------------------- cabeçalho do personagem */
+
+.char-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+}
+
+.char-head-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.name-field {
+  font-family: var(--ui-display);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 2px 8px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  width: 100%;
+}
+
+.name-field:hover {
+  border-color: var(--rule);
+}
+
+.name-field:focus {
+  background: var(--well);
+  border-color: var(--rule-lit);
+  outline: none;
+}
+
+.char-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 9px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.char-meta .tag {
+  font-family: var(--ui-num);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid var(--rule);
+  color: var(--text-dim);
+}
+
+.char-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.skins {
+  display: flex;
+  gap: 4px;
+  padding-left: 9px;
+}
+
+.skin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--well);
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity 0.12s, border-color 0.12s;
+}
+
+.skin:hover {
+  opacity: 0.85;
+}
+
+.skin.is-on {
+  opacity: 1;
+  border-color: var(--steel);
+  background: var(--plate-neutral);
+}
+
+/* ========================================================================== */
+/* A régua da trilha — o instrumento principal do editor                      */
+/* ========================================================================== */
+
+.track-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.track {
+  padding: 11px 12px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: #12151c;
+}
+
+.track.is-empty {
+  opacity: 0.62;
+}
+
+.track-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 13px;
+}
+
+.track-rank {
+  font-family: var(--ui-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  min-width: 62px;
+}
+
+.track-class {
+  font-family: var(--ui-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 3px 6px;
+}
+
+.track-weapons {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- a régua --------------------------------------------------------------
+ *
+ * Cem pontos, cem graduações. Cada uma é desenhada na cor que a classe concede naquele ponto
+ * — verde, vermelho ou branco —, apagada à frente do investido e acesa atrás. A barra deixa de
+ * ser "quanto por cento" e passa a responder a pergunta que se faz de verdade: *o que eu
+ * compro se eu subir mais dez*.
+ *
+ * As graduações são um gradiente só, montado em JS a partir da trilha (ver `bandsOf`). A
+ * versão anterior desenhava noventa botões e virava uma cerca: o ruído era tanto que os
+ * marcos de habilidade, que são o que importa, sumiam no meio.
+ */
+
+.heat {
+  position: relative;
+  height: 30px;
+  margin: 0 2px 2px;
+  padding-top: 7px; /* folga onde os entalhes de habilidade sobem acima da canaleta */
+}
+
+.heat-bed {
+  position: absolute;
+  inset: 7px 0 0;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid #000;
+  box-shadow: inset 0 1px 3px #000000a0;
+  overflow: hidden;
+}
+
+/* As cem graduações, apagadas: o que a classe ainda tem para vender. */
+.heat-bands {
+  position: absolute;
+  inset: 0;
+  opacity: 0.24;
+}
+
+/* As mesmas graduações, acesas, cortadas no ponto investido. Mesmo gradiente nas duas camadas
+   para as cores baterem exatamente na fronteira. */
+.heat-lit {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--pt, 0) * 1%) 0 0);
+}
+
+/* A frente quente. Um fio de aço no ponto investido, com brilho curto — é onde o olho pousa
+   quando se arrasta a régua. */
+.heat-edge {
+  position: absolute;
+  top: 7px;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  left: calc(var(--pt, 0) * 1%);
+  background: var(--steel);
+  box-shadow: 0 0 7px #e3e8f0aa;
+  pointer-events: none;
+  transition: left 0.09s linear;
+}
+
+.heat.is-zero .heat-edge {
+  opacity: 0;
+}
+
+/* O controle de arrastar e o teclado. Invisível, cobre a canaleta inteira; os entalhes ficam
+   por cima e continuam clicáveis. */
+.heat-range {
+  position: absolute;
+  inset: 7px 0 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.heat-range:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--steel);
+  outline-offset: 1px;
+}
+
+/* Entalhe de habilidade: sobe acima da canaleta e é colorido pela têmpera do tier. */
+.notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 11px;
+  margin-left: -5.5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.notch::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 1px;
+  background: var(--text-faint);
+  opacity: 0.5;
+  transition: opacity 0.12s, box-shadow 0.12s;
+}
+
+.notch:hover::before {
+  opacity: 0.9;
+}
+
+.notch:disabled {
+  cursor: not-allowed;
+}
+
+.notch:disabled::before {
+  opacity: 0.18;
+}
+
+.notch.is-on::before {
+  opacity: 1;
+}
+
+.notch.t-straw.is-on::before {
+  background: var(--straw);
+  box-shadow: 0 0 6px #e0b15c66;
+}
+.notch.t-bronze.is-on::before {
+  background: var(--bronze);
+  box-shadow: 0 0 6px #cd7a4566;
+}
+.notch.t-violet.is-on::before {
+  background: var(--violet);
+  box-shadow: 0 0 6px #a483c466;
+}
+.notch.t-temper.is-on::before {
+  background: var(--temper);
+  box-shadow: 0 0 6px #6a9ad666;
+}
+
+.notch:focus-visible {
+  outline: 2px solid var(--steel);
+  outline-offset: 0;
+  border-radius: 2px;
+}
+
+.heat-scale {
+  position: relative;
+  height: 14px;
+  margin: 0 2px 10px;
+}
+
+.heat-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-family: var(--ui-num);
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+/* As habilidades destravadas, e a próxima. A próxima entra apagada e com o número à frente:
+   é a informação que decide se vale investir mais dez. */
+.track-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.temper-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 2px;
+  border: 1px solid var(--rule);
+  border-left-width: 2px;
+  background: var(--plate);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.temper-chip i {
+  font-style: normal;
+  font-family: var(--ui-num);
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.temper-chip.t-straw {
+  border-left-color: var(--straw);
+}
+.temper-chip.t-bronze {
+  border-left-color: var(--bronze);
+}
+.temper-chip.t-violet {
+  border-left-color: var(--violet);
+}
+.temper-chip.t-temper {
+  border-left-color: var(--temper);
+}
+
+.temper-chip.is-next {
+  border-style: dashed;
+  border-left-color: var(--rule-lit);
+  background: transparent;
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------------- cotas de cor */
+
+.quotas {
+  display: flex;
+  gap: 16px;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid var(--rule);
+}
+
+.quota {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.quota i {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  flex: none;
+}
+
+.quota.green i {
+  background: var(--s-hp);
+}
+.quota.red i {
+  background: var(--s-atk);
+}
+.quota.white i {
+  background: var(--text-dim);
+}
+
+.quota b {
+  font-family: var(--ui-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- atributos */
+
+.allot {
+  display: flex;
+  flex-direction: column;
+}
+
+.allot-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) auto 34px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.allot-row + .allot-row {
+  border-top: 1px solid #ffffff07;
+}
+
+.allot-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.allot-name i {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  flex: none;
+}
+
+.allot-name em {
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-left: auto;
+}
+
+.allot-name em.green {
+  color: color-mix(in srgb, var(--s-hp) 70%, var(--text-faint));
+}
+
+.allot-name em.red {
+  color: color-mix(in srgb, var(--s-atk) 70%, var(--text-faint));
+}
+
+/* A régua do atributo mede **de 30 a 100 sempre**. Escala fixa: 50 e 100 não podem desenhar a
+   mesma barra só porque o orçamento acabou. O alcançável entra como marca atrás do valor, que
+   é informação a mais em vez de distorção da que já estava lá. */
+.gauge {
+  position: relative;
+  height: 20px;
+  display: flex;
+  align-items: center;
+}
+
+.gauge-bed {
+  position: absolute;
+  inset: 7px 0;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid #000;
+  box-shadow: inset 0 1px 2px #00000090;
+  overflow: hidden;
+}
+
+.gauge-bed i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: block;
+}
+
+.gauge-reach {
+  background: #ffffff12;
+}
+
+.gauge-fill {
+  background: var(--c);
+  box-shadow: 0 0 6px -1px var(--c);
+}
+
+.gauge-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.gauge-range:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--steel);
+  outline-offset: 1px;
+}
+
+.allot-reach {
+  font-family: var(--ui-num);
+  font-size: 11px;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------- armas */
+
+.gear-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 8px;
+}
+
+.gear {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: #12151c;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.gear:hover {
+  border-color: var(--rule-lit);
+  background: var(--plate-lit);
+}
+
+.gear.is-on {
+  border-color: var(--steel);
+  background: var(--plate-lit);
+  box-shadow: inset 0 0 0 1px #e3e8f025;
+}
+
+.gear-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.gear-name {
+  font-family: var(--ui-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.gear-roll {
+  margin-left: auto;
+  font-family: var(--ui-num);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid var(--rule);
+  color: var(--text-dim);
+}
+
+.gear-stats {
+  font-family: var(--ui-num);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.gear-mods {
+  display: flex;
+  gap: 8px;
+  font-family: var(--ui-num);
+  font-size: 11px;
+}
+
+.gear-mods .pos {
+  color: var(--s-hp);
+}
+.gear-mods .neg {
+  color: #e0796b;
+}
+
+.gear-from {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.locked-note b {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+/* ========================================================================== */
+/* A ficha — a coluna fixa da direita                                         */
+/* ========================================================================== */
+
+.sheet-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.sheet-row {
+  display: grid;
+  grid-template-columns: 46px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+}
+
+.sheet-label {
+  font-family: var(--ui-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.sheet-val {
+  font-family: var(--ui-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.sheet-meter {
+  height: 3px;
+  border-radius: 2px;
+  background: #ffffff0d;
+  overflow: hidden;
+}
+
+.sheet-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.sheet-gear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 13px;
+  border-top: 1px solid var(--rule);
+}
+
+.sheet-gear span {
+  font-family: var(--ui-num);
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid var(--rule);
+  color: var(--text-dim);
+}
+
+.sheet-gear span:first-child {
+  color: var(--text);
+}
+
+/* O dano cru não é nenhum dos atributos acima: é o produto de dois deles, e é o número que
+   decide se a build alcança o alvo de golpes. Por isso ele fecha a ficha, em corpo maior. */
+.sheet-out {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 13px;
+}
+
+.sheet-out span {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.sheet-out b {
+  font-family: var(--ui-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text);
+  margin-right: 4px;
+}
+
+.sheet-out em {
+  flex: 1 0 100%;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-item {
+  padding: 8px 10px;
+  border-radius: 2px;
+  border-left: 2px solid var(--rule-lit);
+  background: var(--well);
+}
+
+.skill-item.t-straw {
+  border-left-color: var(--straw);
+}
+.skill-item.t-bronze {
+  border-left-color: var(--bronze);
+}
+.skill-item.t-violet {
+  border-left-color: var(--violet);
+}
+.skill-item.t-temper {
+  border-left-color: var(--temper);
+}
+
+.skill-top {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.skill-tier {
+  font-family: var(--ui-num);
+  font-size: 10.5px;
+  color: var(--text-faint);
+  min-width: 20px;
+}
+
+.skill-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.skill-kind {
+  margin-left: auto;
+  font-size: 9.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.skill-desc {
+  margin: 3px 0 0 27px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+/* ========================================================================== */
+/* Simulação                                                                  */
+/* ========================================================================== */
+
+.report {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.report th {
+  text-align: left;
+  font-family: var(--ui-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  padding: 0 8px 5px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.report td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #ffffff08;
+}
+
+.report td.tabular {
+  text-align: right;
+}
+
+.meter-bar {
+  position: relative;
+  height: 5px;
+  min-width: 60px;
+  flex: 1;
+  border-radius: 2px;
+  background: var(--well);
+  border: 1px solid #000;
+  overflow: hidden;
+}
+
+.meter-bar i {
+  display: block;
+  height: 100%;
+}
+
+/* A marca dos 50%: é a referência da medição ("sua build vale um slot médio"), então ela é
+   parte do instrumento e não uma legenda embaixo dele. */
+.meter-bar::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ffffff40;
+}
+
+/* ========================================================================== */
+/* Saguão e salas                                                             */
+/* ========================================================================== */
+
+.lobby {
+  display: grid;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  max-width: 1020px;
+}
+
+@media (max-width: 900px) {
+  .lobby {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 -4px 12px;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick:hover {
+  background: #ffffff07;
+}
+
+.pick.is-on {
+  background: var(--well);
+  border-color: var(--rule-lit);
+}
+
+.pick-slot {
+  margin-left: auto;
+  font-family: var(--ui-num);
+  font-size: 11px;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border-radius: 2px;
+  background: var(--steel);
+  color: var(--on-steel);
+  font-weight: 600;
+}
+
+.room-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.room {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: #12151c;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.room:hover {
+  border-color: var(--rule-lit);
+  background: var(--plate-lit);
+}
+
+.room code {
+  font-family: var(--ui-num);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--text);
+}
+
+.room-host {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.room-rules {
+  margin-left: auto;
+  font-family: var(--ui-num);
+  font-size: 11.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.room-wait {
+  font-family: var(--ui-num);
+  font-size: 11px;
+  color: var(--text-faint);
+  min-width: 34px;
+  text-align: right;
+}
+
+/* O código da sala é a única coisa que se lê em voz alta neste jogo. Ele é grande, espaçado e
+   selecionável — as três coisas que fazem alguém conseguir ditar cinco caracteres. */
+.code-plate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.code-plate code {
+  flex: 1;
+  font-family: var(--ui-num);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-align: center;
+  padding: 12px 6px 12px 18px;
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid var(--rule-lit);
+  box-shadow: inset 0 2px 6px #000000a0;
+  user-select: all;
+}
+
+.code-field {
+  font-family: var(--ui-num);
+  font-size: 15px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  width: 130px;
+  text-align: center;
+}
+
+/* ========================================================================== */
+/* Estados vazios e avisos                                                    */
+/* ========================================================================== */
+
+.blank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 34px 20px;
+}
+
+.blank p {
+  margin: 0;
+  max-width: 52ch;
+}
+
+.blank .lead {
+  font-family: var(--ui-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border-radius: 3px;
+  border: 1px solid var(--rule-lit);
+  border-left: 2px solid var(--steel);
+  background: var(--plate);
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.notice button {
+  margin-left: auto;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ========================================================================== */
+/* Entrada                                                                    */
+/* ========================================================================== */
+
+.gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background:
+    radial-gradient(120% 80% at 50% -10%, #1b212c 0%, transparent 62%),
+    var(--ink);
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 384px;
+  padding: 28px 28px 22px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--plate);
+  box-shadow:
+    inset 0 1px 0 #ffffff0f,
+    0 30px 60px -40px #000;
+}
+
+.gate-mark {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.gate-mark .mark-glyph {
+  width: 38px;
+  height: 38px;
+  border-radius: 4px;
+}
+
+.gate-title {
+  margin: 0;
+  text-align: center;
+  font-family: var(--ui-display);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.gate-tag {
+  margin: 7px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+/* A corrida da têmpera.
+ *
+ * É o único momento animado da casca, e ele carrega a tese do jogo: uma barra de aço aquecendo
+ * de palha a azul é exatamente o que a trilha de classe faz quando se investe nela. Um segundo,
+ * na abertura, e nunca mais. */
+.gate-temper {
+  height: 2px;
+  margin: 18px 0 20px;
+  border-radius: 1px;
+  background: var(--temper-run);
+  transform-origin: left;
+  animation: temper-run 900ms cubic-bezier(0.22, 0.7, 0.25, 1) both;
+}
+
+@keyframes temper-run {
+  from {
+    transform: scaleX(0);
+    filter: brightness(1.7);
+  }
+  to {
+    transform: scaleX(1);
+    filter: brightness(1);
+  }
+}
+
+.gate-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 16px;
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid var(--rule);
+}
+
+.gate-switch button {
+  flex: 1;
+  font: inherit;
+  font-family: var(--ui-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  padding: 6px 0;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.gate-switch button:hover {
+  color: var(--text-dim);
+}
+
+.gate-switch button.is-on {
+  color: var(--on-steel);
+  background: var(--steel);
+}
+
+.gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gate-form .field {
+  width: 100%;
+  padding: 8px 10px;
+}
+
+.gate-pending {
+  margin-bottom: 16px;
+  padding: 9px 11px;
+  border-radius: 3px;
+  border-left: 2px solid var(--straw);
+  background: var(--well);
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.gate-foot {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-temper {
+    animation: none;
+  }
+  .heat-edge {
+    transition: none;
+  }
+}

@@ -1,0 +1,2101 @@
+/* --------------------------------------------------------------- arena
+ *
+ * A tela de combate deixou de ser "tabuleiro + coluna de painéis". Iniciativa, ficha, cotas e
+ * ações estavam todas a 320 px do tabuleiro, e as três coisas que se consultam *enquanto* se
+ * olha o tabuleiro são exatamente essas — quem age depois de mim, quanto eu ainda tenho, o que
+ * eu posso fazer. O olho fazia a viagem a cada jogada.
+ *
+ * Agora a leitura é vertical e curta: ordem de turno em cima, tabuleiro no meio, recursos e
+ * ações embaixo. O registro, que é o único painel de consulta *depois* do fato, virou gaveta.
+ *
+ * E deixou de ser uma aba: enquanto a batalha está aberta ela toma a janela inteira e apaga a
+ * navegação do site. Um menu que oferece "Acervo" e "PvP online" no meio de um turno está
+ * oferecendo o que não é escolha naquele momento — e ocupando com isso a faixa mais visível da
+ * tela. O que a navbar fazia de útil (dizer onde você está, deixar sair) desceu para o rodapé
+ * da arena, junto das outras decisões do combate.
+ *
+ * Nada rola. Três faixas de altura fixa — iniciativa, tabuleiro, comando — e o tabuleiro fica
+ * com a folga. Tabuleiro que se mexe entre um clique e o seguinte é o jeito mais rápido de
+ * fazer alguém errar a casa.
+ */
+
+body.in-battle {
+  overflow: hidden;
+}
+
+body.in-battle .topbar {
+  display: none;
+}
+
+.arena {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 0;
+  /* O fundo da arena não é o fundo do app: um vinhete radial empurra a atenção para o
+     centro, que é onde o tabuleiro está. */
+  background:
+    radial-gradient(120% 80% at 50% 8%, #1e2635 0%, #141821 45%, #0c0e14 100%);
+}
+
+/*
+ * O tabuleiro fica com toda a folga que sobra das outras duas faixas, e só rola quando não
+ * cabe. A centralização é por `margin: auto` no filho e não por `align-items: center`: com
+ * `align-items`, um tabuleiro maior que a área transborda para os *dois* lados e o topo fica
+ * inalcançável, porque não existe rolagem negativa.
+ */
+.arena-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+}
+
+/* Aviso de vez no PvP: fica sobre o tabuleiro porque é a informação que decide se vale a
+   pena olhar a tela agora. */
+.arena-turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #0f131bcc;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.arena-turn.mine {
+  border-color: #f0d26455;
+  color: #f0d264;
+  background: #1a1a12cc;
+}
+
+.arena-turn .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.arena-turn .dot.team-0 {
+  background: var(--team-a);
+}
+.arena-turn .dot.team-1 {
+  background: var(--team-b);
+}
+
+.arena-error {
+  align-self: center;
+  max-width: 520px;
+}
+
+/* --- painel de comando (rodapé) ----------------------------------------- */
+
+.arena-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0 -16px;
+  background: linear-gradient(180deg, #171b24 0%, #12151d 100%);
+  border-top: 1px solid var(--line-strong);
+  box-shadow: 0 -14px 32px #0009;
+}
+
+.arena-dock .turn-bar {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/*
+ * A tira que substituiu a navbar.
+ *
+ * Os números da partida à esquerda, os botões à direita, e a saída sempre no canto — o canto é
+ * de onde não se clica sem querer, e é justamente o botão que não pode ser clicado sem querer.
+ */
+.arena-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 16px;
+  border-top: 1px solid var(--line);
+  background: #0d1016;
+  font-size: 12px;
+}
+
+.arena-foot .foot-title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.foot-facts {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.foot-facts .fact {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.foot-facts .fact i {
+  font-style: normal;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+}
+
+.foot-facts .fact b {
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.foot-facts .fact.alert b {
+  color: var(--hp-critical);
+}
+
+.foot-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.foot-actions button {
+  padding: 4px 10px;
+  font-size: 12px;
+  background: transparent;
+  border-color: var(--line);
+}
+
+.foot-actions button.selected {
+  background: var(--bg-raised);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.foot-actions button.danger {
+  border-color: #5d3230;
+  color: #f0a79c;
+}
+
+.foot-actions button.danger:hover:not(:disabled) {
+  background: #e06a5c22;
+  border-color: var(--team-b);
+}
+
+.turn-bar.waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 78px;
+}
+
+/* --- fita de iniciativa -------------------------------------------------- */
+
+.init-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+
+.init-strip .strip-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  white-space: nowrap;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+}
+
+.init-strip .strip-label i {
+  font-style: normal;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.strip-track {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.strip-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 132px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0f141b;
+  cursor: context-menu;
+}
+
+/* Quem age agora é a única coisa que precisa saltar. */
+.strip-card.current {
+  border-color: #f0d264;
+  box-shadow: 0 0 0 1px #f0d26455;
+  background: #171b12;
+}
+
+.strip-card.dead {
+  opacity: 0.4;
+  min-width: auto;
+}
+
+.strip-card .slot {
+  font-size: 10px;
+  color: var(--text-faint);
+  width: 12px;
+  text-align: right;
+}
+
+.strip-card .portrait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  flex: none;
+}
+
+.strip-card.team-0 .portrait {
+  background: var(--plate-a);
+  box-shadow: inset 0 0 0 1px var(--team-a);
+}
+
+.strip-card.team-1 .portrait {
+  background: var(--plate-b);
+  box-shadow: inset 0 0 0 1px var(--team-b);
+}
+
+.strip-card .body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.strip-card .nm {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-card .bar {
+  height: 3px;
+  border-radius: 2px;
+  background: #0006;
+  overflow: hidden;
+}
+
+.strip-card .bar i {
+  display: block;
+  height: 100%;
+}
+
+/* --- barra de turno ------------------------------------------------------ */
+
+.turn-bar {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.turn-bar.waiting {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.turn-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+
+.turn-side .who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: context-menu;
+}
+
+.turn-side .who strong {
+  font-size: 14px;
+}
+
+.turn-side .who .mono {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.who-hp {
+  height: 4px;
+  border-radius: 2px;
+  background: #0006;
+  overflow: hidden;
+}
+
+.who-hp i {
+  display: block;
+  height: 100%;
+  background: var(--hp);
+}
+
+.stat-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.turn-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.turn-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.turn-top .turn-hint {
+  margin: 0;
+}
+
+/*
+ * Na barra, a lista de ações é uma grade e não uma coluna.
+ *
+ * Ela nasceu vertical, de quando era painel lateral, e ficou vertical quando virou barra —
+ * `width: 100%` no botão fazia cada ação ocupar uma linha inteira. Com treze habilidades isso
+ * dá treze linhas, que é mais alto que o tabuleiro: numa tela que não rola, a barra empurrava
+ * o campo de batalha para fora.
+ *
+ * Em grade, as mesmas treze cabem em três linhas. O teto é justamente três — o quarto excedente
+ * rola dentro da lista, e a decisão de quanto o painel de comando pode tomar da tela fica aqui,
+ * num número, em vez de depender de quantas habilidades a build tem.
+ */
+.turn-bar .action-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 5px;
+  max-height: 124px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.turn-bar .action-btn {
+  width: auto;
+  min-width: 0;
+  padding: 6px 9px;
+  text-align: left;
+}
+
+/* O botão nasceu num painel vertical, onde ocupar a coluna inteira fazia sentido. Na barra
+   ele fica ao lado da régua, e `width: 100%` o jogava sozinho para a linha de baixo. */
+.turn-bar .end-turn {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.turn-bar .rail {
+  margin: 0;
+}
+
+/* --- gaveta do registro -------------------------------------------------- */
+
+/* A gaveta abre acima do painel de comando, não sobre ele: o registro é consulta, e cobrir a
+   lista de ações para consultar o passado é trocar a jogada atual pela anterior. */
+.log-drawer {
+  position: fixed;
+  right: 16px;
+  bottom: 148px;
+  width: 340px;
+  max-height: 46vh;
+  overflow: auto;
+  z-index: 45;
+  box-shadow: 0 12px 30px #000a;
+}
+
+/* --- indicadores de status ----------------------------------------------- */
+
+.status-dots {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  right: 2px;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.status-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid #0009;
+}
+
+.status-dots i.buff {
+  background: var(--buff, #7fe0a0);
+}
+
+.status-dots i.debuff {
+  background: var(--debuff, #f08a7a);
+}
+
+.status-dots b {
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffffcc;
+  text-shadow: 0 1px 0 #000;
+}
+
+/* Na fita a linha de pontos não é absoluta: ela fica ao lado do nome. */
+.strip-card .status-dots {
+  position: static;
+  flex: none;
+}
+
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.status-chips.empty {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.status-chips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid;
+}
+
+.status-chips .chip i {
+  font-style: normal;
+  font-family: var(--mono);
+  opacity: 0.7;
+}
+
+.status-chips .chip.buff {
+  border-color: #7fe0a066;
+  background: #7fe0a014;
+  color: #9ce8b6;
+}
+
+.status-chips .chip.debuff {
+  border-color: #f08a7a66;
+  background: #f08a7a14;
+  color: #f0a79c;
+}
+
+/* --- menu de contexto da unidade ---------------------------------------- */
+
+.unit-menu {
+  position: fixed;
+  z-index: 40;
+  width: 284px;
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 12px;
+  box-shadow: 0 16px 40px #000a;
+}
+
+.unit-menu .menu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unit-menu .unit-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  flex: none;
+}
+
+.unit-menu .unit-chip.team-0 {
+  background: var(--plate-a);
+  box-shadow: inset 0 0 0 1px var(--team-a);
+}
+
+.unit-menu .unit-chip.team-1 {
+  background: var(--plate-b);
+  box-shadow: inset 0 0 0 1px var(--team-b);
+}
+
+.unit-menu .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.unit-menu .close {
+  margin-left: auto;
+  padding: 0 7px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.unit-menu .menu-hp {
+  height: 5px;
+  border-radius: 3px;
+  background: #0006;
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.unit-menu .menu-hp i {
+  display: block;
+  height: 100%;
+  background: var(--hp);
+}
+
+.unit-menu .menu-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.unit-menu .menu-gear {
+  font-size: 11px;
+  margin: 8px 0 0;
+}
+
+.unit-menu h4 {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  margin: 12px 0 6px;
+}
+
+.status-list,
+.cd-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.status-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  border-left: 3px solid;
+  background: #0f141b;
+  font-size: 12px;
+}
+
+.status-list li.buff {
+  border-left-color: #7fe0a0;
+}
+
+.status-list li.debuff {
+  border-left-color: #f08a7a;
+}
+
+.status-list .turns,
+.cd-list .turns {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.status-list .desc {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.no-status {
+  font-size: 12px;
+  margin: 0;
+}
+
+.cd-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #0f141b;
+}
+
+@media (max-width: 900px) {
+  .turn-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .turn-side {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding-right: 0;
+    padding-bottom: 10px;
+  }
+
+  .log-drawer {
+    left: 16px;
+    width: auto;
+  }
+}
+
+/* --------------------------------------------------------------- board */
+
+.board-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  margin: auto;
+}
+
+/*
+ * O tabuleiro ganhou moldura.
+ *
+ * Ele estava desenhado como uma tabela — casas cinza sobre fundo cinza, sem nada dizendo onde
+ * o campo começa. Numa arena em tela cheia isso vira uma mancha no meio do vazio. A moldura
+ * escura com filete claro e a sombra projetada dão a ele o peso de objeto pousado na mesa, que
+ * é o que um tabuleiro é.
+ */
+.board {
+  display: grid;
+  gap: 2px;
+  background: #0b0e14;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 0 0 0 1px #ffffff08,
+    0 18px 40px #000a;
+}
+
+.tile {
+  position: relative;
+  width: var(--tile);
+  height: var(--tile);
+  background: var(--plain);
+  border: 0;
+  padding: 0;
+  border-radius: 4px;
+  cursor: default;
+  transition: filter 0.1s;
+  /* Um brilho de topo por casa: sem ele o grid inteiro fica chapado e as casas somem umas
+     nas outras quando o realce de alcance acende. */
+  background-image: linear-gradient(180deg, #ffffff0a, transparent 60%);
+}
+
+.tile.rough {
+  background: var(--rough);
+}
+.tile.wall {
+  background: var(--wall);
+}
+.tile.breakable {
+  background: var(--breakable);
+}
+
+.tile.clickable {
+  cursor: pointer;
+}
+
+.tile.hl-move::after,
+.tile.hl-attack::after,
+.tile.hl-skill::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 3px;
+  border: 2px solid;
+  pointer-events: none;
+}
+
+.tile.hl-move::after {
+  border-color: var(--move);
+  background: #4f9dea1f;
+}
+.tile.hl-attack::after {
+  border-color: var(--attack);
+  background: #e06a5c1f;
+}
+.tile.hl-skill::after {
+  border-color: var(--skill);
+  background: #c58af01f;
+}
+
+.tile.active-unit {
+  box-shadow: 0 0 0 2px #f0d264;
+}
+
+/* --- animação de combate: arremetida, tranco e número --------------------
+ *
+ * Modelo do Fire Emblem Heroes reduzido ao que DOM/CSS faz bem: quem ataca avança na direção
+ * de quem levou, quem levou treme, e o dano sai escrito na casa. O objetivo é tirar o
+ * registro do caminho crítico — ninguém deveria precisar ler uma lista para saber quanto
+ * bateu. Ver `battleFx.ts`.
+ *
+ * Curta e sem fila: 400 ms na casa afetada, todos os eventos do passo ao mesmo tempo. O turno
+ * é aberto e o jogador decide o passo seguinte olhando o estado atual — uma sequência animada
+ * atrasaria a informação em troca de espetáculo. Só os números escalonam, e só para não se
+ * sobreporem.
+ *
+ * A animação vai na ficha da unidade, não na casa: assim o realce de alcance e a moldura de
+ * quem está agindo continuam parados enquanto o golpe acontece.
+ */
+
+.tile.fx-hit .unit {
+  animation: fx-hit 0.4s ease-out;
+}
+.tile.fx-heal .unit {
+  animation: fx-heal 0.4s ease-out;
+}
+.tile.fx-cast .unit {
+  animation: fx-cast 0.4s ease-out;
+}
+
+/* A arremetida usa as variáveis que o Board escreve na casa (`--lunge-x/y`), então um
+   keyframe serve às quatro direções. Sem as variáveis o avanço é zero e sobra o impulso. */
+.tile.fx-lunge .unit {
+  animation: fx-lunge 0.4s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+@keyframes fx-lunge {
+  0% {
+    transform: translate(0, 0);
+  }
+  18% {
+    transform: translate(calc(var(--lunge-x, 0px) * -0.35), calc(var(--lunge-y, 0px) * -0.35));
+  }
+  42% {
+    transform: translate(var(--lunge-x, 0px), var(--lunge-y, 0px));
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+.tile.fx-break::before,
+.tile.fx-hit::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  pointer-events: none;
+  animation: fx-flash 0.38s ease-out;
+}
+.tile.fx-break::before {
+  background: var(--breakable);
+}
+.tile.fx-hit::before {
+  background: var(--attack);
+}
+
+@keyframes fx-hit {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(3px, -2px);
+  }
+  55% {
+    transform: translate(-3px, 1px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes fx-heal {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  40% {
+    transform: scale(1.14);
+    filter: brightness(1.5) saturate(1.3);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes fx-cast {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fx-flash {
+  0% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* --- números flutuantes --------------------------------------------------
+ *
+ * São a razão de a animação existir: o dano é *dado*, e o lugar certo para um dado sobre
+ * uma unidade é sobre a unidade. Duram 1,15 s — mais que o tranco, porque alguém precisa
+ * conseguir somar de cabeça quanto falta para o alvo cair.
+ *
+ * `pointer-events: none` é obrigatório: a casa é um <button>, e um número no meio dela
+ * roubaria o clique de mover ou atacar.
+ */
+
+.pop {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 0 #000,
+    0 0 3px #000c;
+  animation: pop-rise 1.15s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.pop.dmg {
+  color: #fff2ee;
+}
+.pop.heal {
+  color: #8ce6a4;
+}
+.pop.shield {
+  color: #e8c27a;
+  font-size: 13px;
+}
+.pop.death {
+  color: #ff8f7f;
+  font-size: 20px;
+}
+
+@keyframes pop-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -14px) scale(1.15);
+  }
+  34% {
+    transform: translate(-50%, -18px) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -26px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.95);
+  }
+}
+
+/* --- anúncio da habilidade ----------------------------------------------- */
+
+.board-stage {
+  position: relative;
+}
+
+.fx-banner {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #12161ee6;
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 4;
+  animation: banner-in 1s ease-out forwards;
+}
+
+@keyframes banner-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Quem pediu menos movimento não perde informação: o número e o flash de cor ficam, o
+   tranco e a arremetida saem. O número aparece parado, sem subir. */
+@media (prefers-reduced-motion: reduce) {
+  .tile.fx-hit .unit,
+  .tile.fx-heal .unit,
+  .tile.fx-cast .unit,
+  .tile.fx-lunge .unit {
+    animation: none;
+  }
+
+  .pop {
+    animation: pop-static 1.15s steps(1) forwards;
+  }
+
+  @keyframes pop-static {
+    0% {
+      opacity: 1;
+      transform: translate(-50%, -20px);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -20px);
+    }
+  }
+}
+
+/*
+ * A ficha da unidade: placa de time com o personagem em cima.
+ *
+ * Antes o sprite *era* a placa — uma silhueta escura recortada num quadrado da cor do time.
+ * Isso resolvia a identidade num relance e custava todo o resto: um desenho de duas cores não
+ * tem tom, não tem material, e a 150 px no duelo não sustenta o olhar.
+ *
+ * Agora os papéis estão separados. A **placa** carrega o time (moldura colorida, fundo em
+ * degradê, sombra); o **personagem** tem paleta própria e é o mesmo arquivo nos dois lados. É
+ * o que permitiu os sprites ganharem aço, pele e couro sem duplicar arte por time.
+ */
+.unit {
+  position: absolute;
+  inset: 3px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-shadow: 0 2px 5px #0007;
+}
+
+.tile .unit svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.unit.team-0 {
+  background: var(--plate-a);
+  box-shadow: inset 0 0 0 1.5px var(--team-a), 0 2px 5px #0007;
+}
+.unit.team-1 {
+  background: var(--plate-b);
+  box-shadow: inset 0 0 0 1.5px var(--team-b), 0 2px 5px #0007;
+}
+
+/*
+ * A única animação do sprite: respiração.
+ *
+ * Um pixel, seis segundos por ciclo, sem deformar nada. O tabuleiro precisa parecer habitado
+ * e não pode competir com o golpe — o golpe é a informação, o resto é presença. O atraso vem
+ * do id da unidade (`--idle-delay`, escrito por `Board.tsx`), senão dez bonecos sobem e descem
+ * no mesmo compasso e a tela inteira pulsa.
+ */
+.sprite-body {
+  animation: sprite-idle 3s ease-in-out infinite;
+  animation-delay: var(--idle-delay, 0s);
+  transform-origin: 50% 100%;
+}
+
+@keyframes sprite-idle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+/* Enquanto o golpe acontece, a respiração sai da frente: duas animações na mesma figura
+   brigam pelo `transform` e o resultado é o tranco perdendo amplitude. */
+.tile.fx-hit .sprite-body,
+.tile.fx-lunge .sprite-body,
+.tile.fx-cast .sprite-body,
+.tile.fx-heal .sprite-body {
+  animation: none;
+}
+
+/* Prévia: a unidade aparece no destino antes de o turno ser confirmado. Um turno é
+   atômico na engine, então sem isto o clique no destino não mexe nada na tela. */
+.unit.preview {
+  opacity: 0.85;
+  outline: 2px dashed #f0d264;
+  outline-offset: 1px;
+}
+
+/* Rastro na casa de origem enquanto a prévia está ativa. */
+.ghost {
+  position: absolute;
+  inset: 10px;
+  border-radius: 4px;
+  border: 2px dashed var(--line-strong);
+}
+
+.tile.preview-target {
+  box-shadow: 0 0 0 2px #f0d264;
+}
+
+.unit .hpbar {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: #0006;
+  overflow: hidden;
+}
+
+.unit .hpbar i {
+  display: block;
+  height: 100%;
+  background: var(--hp);
+}
+
+.obstacle-hp {
+  position: absolute;
+  bottom: 2px;
+  left: 3px;
+  right: 3px;
+  font-size: 9px;
+  font-family: var(--mono);
+  text-align: center;
+  color: #0009;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ initiative */
+
+.init-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.init-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  font-size: 12px;
+}
+
+.init-row.current {
+  outline: 1px solid #f0d264;
+}
+
+.init-row.dead {
+  opacity: 0.35;
+  text-decoration: line-through;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dot.team-0 {
+  background: var(--team-a);
+}
+.dot.team-1 {
+  background: var(--team-b);
+}
+
+.init-row .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- log */
+
+.log {
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 12px;
+  font-family: var(--mono);
+  background: var(--bg-sunken);
+  border-radius: var(--radius);
+  padding: 8px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+
+.log .entry {
+  color: var(--text-dim);
+}
+
+.log .entry.hit {
+  color: #f0a79c;
+}
+.log .entry.heal {
+  color: #8fd7a2;
+}
+.log .entry.death {
+  color: var(--team-b);
+  font-weight: 600;
+}
+.log .entry.turn {
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
+/* ------------------------------------------------------------- actions */
+
+/*
+ * Saldo do turno.
+ *
+ * Fica acima da lista de ações porque é o que decide qual delas escolher: com o turno
+ * aberto, "empurrar e ainda atacar" depende de haver uma cota de controle sobrando, e sem
+ * mostrar isso a resposta só aparece depois de tentar.
+ */
+/* ---------------------------------------------------------- régua do turno
+ *
+ * O elemento central da tela de batalha. Existe porque a regra mais fácil de descobrir
+ * errando é a de que **agir fecha o movimento**: o jogador bate, vai andar, e as casas
+ * simplesmente não acendem mais.
+ *
+ * A régua conta o que resta em pastilhas, e quando a ação fecha o movimento as pastilhas
+ * gastas ganham uma barra diagonal em vez de só apagarem. A diferença entre "acabou" e
+ * "você encerrou" é a regra inteira, e é a única coisa aqui que se permite ser gráfica.
+ */
+.rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 10px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg-sunken);
+  min-width: 76px;
+}
+
+.rail-label {
+  font-size: 9px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.rail-group.live .rail-label {
+  color: var(--text-dim);
+}
+
+/* Cotas etiquetadas só servem para um tipo de ação; a cor as separa da livre. */
+.rail-group.tagged.live {
+  border-color: #c58af055;
+}
+
+.rail-group.tagged.live .rail-label {
+  color: var(--skill);
+}
+
+.pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 10px;
+}
+
+.pips i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.pips i.on {
+  background: var(--text-dim);
+  border-color: var(--text-dim);
+}
+
+.rail-group.live .pips i.on {
+  background: var(--move);
+  border-color: var(--move);
+}
+
+.rail-group.tagged.live .pips i.on {
+  background: var(--skill);
+  border-color: var(--skill);
+}
+
+.pips.numeric {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.pips.numeric i {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* Fechado pela ação: barrado, não apagado. */
+.rail-group.closed {
+  border-color: var(--line-strong);
+}
+
+.rail-group.closed .pips {
+  position: relative;
+}
+
+.rail-group.closed .pips::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 50%;
+  height: 1px;
+  background: var(--attack);
+  transform: rotate(-8deg);
+}
+
+.rail-group.closed .rail-label {
+  color: var(--attack);
+}
+
+.turn-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  min-height: 34px;
+}
+
+/* ---------------------------------------------------------- lista de ações */
+
+.action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.action-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+}
+
+.action-btn .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-btn .note {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* Duas casas: o aviso vai no botão, e não numa linha que só aparece depois do clique. */
+.action-btn .two-step {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--skill);
+  border: 1px solid #c58af055;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+
+.action-btn.selected {
+  border-color: var(--skill);
+  background: #c58af01a;
+}
+
+.action-btn.selected .note {
+  color: var(--skill);
+}
+
+/*
+ * Fechada, e dizendo por quê.
+ *
+ * O motivo fica no lugar do custo — "em recarga", "sem ação", "já se moveu". Cinza sem
+ * explicação obriga a lembrar de cor o que cada habilidade exige, e o jogo tem dezenas.
+ */
+.action-btn.closed {
+  opacity: 1;
+  color: var(--text-faint);
+  background: transparent;
+  border-color: var(--line);
+}
+
+.action-btn.closed .note {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.end-turn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.banner {
+  padding: 14px;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 600;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+}
+
+
+
+/* ══════════════════════════════════════════════════════════ duelo
+ *
+ * O corte de câmera do golpe. Cenário desenhado em três planos, os dois personagens a 150 px,
+ * e as barras de vida como elemento principal — é para elas que a cena existe, porque na casa
+ * de 54 px a barra tem 3 px de altura e "ele aguenta mais um?" não se responde de relance.
+ *
+ * Tudo aqui dura pouco de propósito: ~1,1 s para um golpe. E tudo é pulável — um clique em
+ * qualquer lugar, ou qualquer tecla. Ver `CombatCutIn.tsx` para o porquê dessa condição.
+ */
+
+.duel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  animation: duel-in 0.16s ease-out;
+}
+
+.duel.leaving {
+  animation: duel-out 0.2s ease-in forwards;
+}
+
+@keyframes duel-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes duel-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* --- cenário -------------------------------------------------------------- */
+
+.duel-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Céu até o horizonte (66%), chão abaixo. A quebra é a mesma do SVG — ver `Backdrop`. */
+  background: linear-gradient(180deg, #35506e 0%, #2b4460 30%, #22374e 66%, #131a22 100%);
+}
+
+.duel-backdrop svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Névoa: uma faixa clara na linha do horizonte, que é o que separa o plano de fundo dos
+   personagens sem precisar desfocar nada. */
+.duel-mist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 54%;
+  height: 22%;
+  background: linear-gradient(180deg, transparent, #b6d8f036 55%, transparent);
+}
+
+.duel-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(78% 68% at 50% 58%, transparent 45%, #06080cc0 100%);
+}
+
+/* --- placas de vida ------------------------------------------------------- */
+
+/*
+ * A cena é ancorada no horizonte, não no centro da tela.
+ *
+ * `bottom: 34%` coloca a base da cena — que é o chão sob os pés dos lutadores — exatamente na
+ * linha de 66% onde o `Backdrop` desenha o solo. Centralizar verticalmente, que era o óbvio,
+ * deixava os dois pairando no céu enquanto o chão ficava desenhado lá embaixo.
+ */
+.duel-scene {
+  position: absolute;
+  left: 50%;
+  bottom: 34%;
+  transform: translateX(-50%);
+  z-index: 1;
+  width: min(940px, 94vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.duel-plates {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  animation: duel-slide-down 0.24s ease-out;
+}
+
+.duel-versus {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #0a0e15cc;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* A clareira: luz caindo onde os dois estão pisando, centrada na linha do horizonte. */
+.duel-clearing {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  width: min(1100px, 96vw);
+  height: 220px;
+  transform: translate(-50%, -46%);
+  background: radial-gradient(50% 50%, #6f9ab81f 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.duel-plate {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 13px 10px;
+  border-radius: 8px;
+  background: #0a0e15e6;
+  border: 1px solid var(--line-strong);
+  border-top-width: 3px;
+  box-shadow: 0 6px 18px #0007;
+}
+
+.duel-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/* O lado direito inverte a linha para o nome encostar na borda de fora. */
+.duel-plate.right .duel-line {
+  flex-direction: row-reverse;
+}
+
+.duel-plate.team-0 {
+  border-top-color: var(--team-a);
+}
+.duel-plate.team-1 {
+  border-top-color: var(--team-b);
+}
+
+.duel-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.duel-hp {
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+}
+
+.duel-hp em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.duel-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: #000000a6;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px #000;
+}
+
+/* A barra desce animada, e é a única coisa da cena que se move devagar: o número diz quanto
+   bateu, a barra diz quanto sobrou, e sobrar é a informação que se lê olhando o comprimento. */
+.duel-bar i {
+  display: block;
+  height: 100%;
+  transition: width 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.duel-skill {
+  padding: 3px 16px;
+  border-radius: 999px;
+  background: #0c1018e0;
+  border: 1px solid var(--skill);
+  color: #dcbcf7;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  animation: duel-slide-down 0.24s ease-out;
+}
+
+/* --- os lutadores --------------------------------------------------------- */
+
+.duel-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  height: 176px;
+  padding: 0 clamp(10px, 6vw, 90px);
+}
+
+/* Sombra projetada no chão, sob cada lutador. É o que faz os dois *pisarem* na clareira em
+   vez de flutuarem sobre ela — a placa sozinha não tem contato com nada. */
+.duel-fighter {
+  position: relative;
+  filter: drop-shadow(0 10px 16px #000a);
+}
+
+.duel-fighter::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  width: 130px;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(50% 50%, #00000080 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.duel-fighter.attacker {
+  animation: duel-enter-left 0.24s ease-out;
+}
+
+.duel-fighter.defender {
+  animation: duel-enter-right 0.24s ease-out;
+}
+
+/* A arremetida: o atacante avança para dentro da cena e volta, e é o mesmo gesto do tabuleiro
+   em escala maior. `key` no React remonta o nó a cada golpe para o keyframe reiniciar. */
+.duel-fighter.attacker.strike {
+  animation: duel-strike 0.28s cubic-bezier(0.3, 1.4, 0.6, 1);
+}
+
+.duel-fighter.defender.recoil {
+  animation: duel-recoil 0.28s ease-out;
+}
+
+.duel-fighter.defender.down {
+  animation: duel-down 0.5s ease-in forwards;
+}
+
+.duel-token {
+  display: block;
+  border-radius: 14px;
+  padding: 6px;
+}
+
+.duel-token.team-0 {
+  background: var(--plate-a);
+  box-shadow: inset 0 0 0 2px var(--team-a);
+}
+.duel-token.team-1 {
+  background: var(--plate-b);
+  box-shadow: inset 0 0 0 2px var(--team-b);
+}
+
+/* Clarão do impacto, no meio da cena. Um quadro branco de 0,2 s faz o golpe soar. */
+.duel-impact {
+  position: absolute;
+  inset: -20% -10%;
+  pointer-events: none;
+  background: radial-gradient(45% 55% at 68% 50%, #fff8e8cc 0%, transparent 70%);
+  animation: duel-flash 0.24s ease-out forwards;
+}
+
+.duel-pop {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -2px;
+  color: #fff4ee;
+  text-shadow:
+    0 2px 0 #7a1f16,
+    0 0 14px #000;
+  pointer-events: none;
+  animation: duel-pop 0.75s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.duel-fell {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ff8f7f;
+  animation: duel-slide-down 0.3s ease-out;
+}
+
+.duel-skip {
+  position: absolute;
+  bottom: 22px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+@keyframes duel-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes duel-enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+
+@keyframes duel-enter-right {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes duel-strike {
+  0% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-16px);
+  }
+  55% {
+    transform: translateX(58px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes duel-recoil {
+  0% {
+    transform: translateX(0) rotate(0);
+  }
+  30% {
+    transform: translateX(24px) rotate(6deg);
+  }
+  60% {
+    transform: translateX(-6px) rotate(-2deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+}
+
+@keyframes duel-down {
+  to {
+    opacity: 0.15;
+    transform: translateY(22px) rotate(18deg);
+    filter: grayscale(1) brightness(0.5);
+  }
+}
+
+@keyframes duel-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes duel-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.2);
+  }
+  40% {
+    transform: translate(-50%, -16px) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.95);
+  }
+}
+
+/* Quem pediu menos movimento já entra com o duelo desligado (ver `prefs.ts`). Se ligar
+   mesmo assim, a cena acontece sem deslocamento — a informação fica, o movimento sai. */
+@media (prefers-reduced-motion: reduce) {
+  .duel,
+  .duel.leaving,
+  .duel-plates,
+  .duel-skill,
+  .duel-fell,
+  .duel-fighter,
+  .duel-fighter.attacker.strike,
+  .duel-fighter.defender.recoil,
+  .duel-impact {
+    animation: none;
+  }
+
+  .duel-fighter.defender.down {
+    opacity: 0.3;
+    filter: grayscale(1);
+    animation: none;
+  }
+
+  .duel-pop {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, -14px);
+  }
+
+  .duel-bar i {
+    transition: none;
+  }
+
+  .sprite-body {
+    animation: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════ fim de partida
+ *
+ * Antes o fim era uma faixa de texto sobre o tabuleiro, e uma faixa não fecha nada: a partida
+ * acabava e a tela continuava idêntica, com a lista de ações ainda oferecendo comandos que já
+ * não valiam. O modal fecha — diz o resultado numa palavra, resume a partida e oferece as duas
+ * únicas coisas que ainda fazem sentido: rever o campo, ou sair.
+ */
+
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #05070bcc;
+  backdrop-filter: blur(3px);
+  animation: duel-in 0.2s ease-out;
+}
+
+.victory {
+  width: min(420px, 100%);
+  padding: 26px 26px 20px;
+  text-align: center;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1b202b 0%, #12151d 100%);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 24px 60px #000c;
+  animation: victory-in 0.32s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+
+/* A cor do resultado entra por cima, num filete: é a única codificação por cor da tela, e um
+   filete diz o suficiente sem transformar o card inteiro em semáforo. */
+.victory::before {
+  content: '';
+  display: block;
+  width: 64px;
+  height: 3px;
+  margin: -26px auto 18px;
+  border-radius: 0 0 3px 3px;
+  background: currentColor;
+}
+
+.victory.win {
+  color: #f0d264;
+}
+.victory.loss {
+  color: var(--team-b);
+}
+.victory.draw {
+  color: var(--text-dim);
+}
+
+.victory-crest {
+  margin-bottom: 6px;
+  animation: crest-in 0.5s 0.1s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+
+.victory-headline {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: currentColor;
+}
+
+.victory-title {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.victory-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.victory-rows {
+  margin: 20px 0 0;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.victory-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 2px;
+}
+
+.victory-row dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+  flex: none;
+}
+
+.victory-row dd {
+  margin: 0 0 0 auto;
+  font-size: 13px;
+  color: var(--text);
+  text-align: right;
+}
+
+.victory-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.victory-actions button {
+  flex: 1;
+}
+
+@keyframes victory-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+
+@keyframes crest-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-14deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-scrim,
+  .victory,
+  .victory-crest {
+    animation: none;
+  }
+}
+
+/* --- arena em telas apertadas --------------------------------------------
+ *
+ * A arena não rola, então tudo o que não cabe tem de encolher. A ordem de sacrifício é
+ * deliberada: primeiro a casa do tabuleiro (perde tamanho, não perde informação), depois o
+ * teto da lista de ações (que já rola por dentro), e a linha de orientação por último — ela é
+ * o que explica ao jogador o que a tela está esperando dele.
+ */
+
+@media (max-height: 820px) {
+  :root {
+    --tile: 46px;
+  }
+
+  .turn-bar .action-list {
+    max-height: 92px;
+  }
+}
+
+@media (max-height: 700px) {
+  :root {
+    --tile: 38px;
+  }
+
+  .turn-bar {
+    padding: 8px 14px;
+  }
+
+  .turn-bar .action-list {
+    max-height: 76px;
+  }
+
+  .turn-hint {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  :root {
+    --tile: 40px;
+  }
+
+  .arena-foot {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .foot-facts {
+    order: 3;
+    width: 100%;
+  }
+
+  .duel-stage {
+    height: 150px;
+    padding: 0 8px;
+  }
+
+  .duel-token svg {
+    width: 108px;
+    height: 108px;
+  }
+}
+
