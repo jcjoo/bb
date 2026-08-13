@@ -61,7 +61,6 @@ import {
 interface OnlinePanelProps {
   readonly roster: readonly CharacterDef[]
   readonly level: Level
-  readonly onLevelChange: (level: Level) => void
 }
 
 interface OpenRoom {
@@ -86,7 +85,7 @@ type Phase =
   | { readonly kind: 'playing' }
   | { readonly kind: 'over'; readonly winner: number | undefined; readonly reason: string }
 
-export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) {
+export function OnlinePanel({ roster, level }: OnlinePanelProps) {
   const [format, setFormat] = useState(5)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [error, setError] = useState<string | undefined>(undefined)
@@ -556,20 +555,19 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
 
   if (phase.kind === 'hosting') {
     return (
-      <div className="panel room-wait">
-        <div className="panel-head">
-          <h3>Sala aberta</h3>
-          <div className="spacer" />
-          <span className="faint">{phase.closed ? 'fechada' : 'pública'}</span>
+      <div className="plate" style={{ maxWidth: 440 }}>
+        <div className="plate-head">
+          <h2 className="plate-title">Sala aberta</h2>
+          <span className="plate-rule" />
+          <span className="hint">{phase.closed ? 'fechada' : 'pública'}</span>
         </div>
 
-        <p className="muted" style={{ marginBottom: 10 }}>
-          Passe o código para quem vai jogar com você.
-        </p>
+        <p className="plate-note">Passe o código para quem vai jogar com você.</p>
 
-        <div className="room-code">
+        <div className="code-plate">
           <code>{phase.code}</code>
           <button
+            className="btn"
             onClick={() => {
               void navigator.clipboard.writeText(phase.code)
             }}
@@ -578,12 +576,14 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
           </button>
         </div>
 
-        <p className="faint">
+        <p className="hint">
           {format}v{format} · nível {level} · {picked.length} personagens enviados. A partida
           começa sozinha quando alguém entrar.
         </p>
 
         <button
+          className="btn"
+          style={{ marginTop: 14 }}
           onClick={() => {
             send({ type: 'leave_room' })
             setPhase({ kind: 'idle' })
@@ -596,50 +596,49 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
   }
 
   return (
-    <div className="cols lobby">
-      <div className="panel">
-        <div className="panel-head">
-          <h3>Seu time</h3>
-          <div className="spacer" />
-          <span className="faint">
-            {picked.length}/{format}
+    <div className="lobby">
+      <div className="plate">
+        <div className="plate-head">
+          <h2 className="plate-title">Seu time</h2>
+          <span className="plate-rule" />
+          <span className={`tally ${picked.length === format ? 'is-done' : ''}`}>
+            <b>{picked.length}</b>/{format}
           </span>
         </div>
 
-        <div className="row" style={{ marginBottom: 12 }}>
-          <span className="faint">Formato</span>
-          <select
-            value={format}
-            onChange={(event) => {
-              setFormat(Number(event.target.value))
-              setPicked([])
-            }}
-          >
-            {[1, 2, 3, 4, 5].map((size) => (
-              <option key={size} value={size}>
-                {size}v{size}
-                {size === 5 ? ' (canônico)' : ''}
-              </option>
-            ))}
-          </select>
+        {/* Havia um seletor de nível aqui, com 50 e 100. O nível 50 saiu do jogo e nenhum
+            personagem tem essa versão — o que a opção fazia era abrir uma sala em que ninguém
+            do próprio acervo cabe. O nível virou o rótulo que ele já era. */}
+        <div className="bar-row" style={{ marginBottom: 14 }}>
+          <label className="field-set">
+            <span>Formato</span>
+            <select
+              className="field"
+              value={format}
+              onChange={(event) => {
+                setFormat(Number(event.target.value))
+                setPicked([])
+              }}
+            >
+              {[1, 2, 3, 4, 5].map((size) => (
+                <option key={size} value={size}>
+                  {size}v{size}
+                  {size === 5 ? ' (canônico)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
 
-          <span className="faint">Nível</span>
-          <select
-            value={level}
-            onChange={(event) => onLevelChange(Number(event.target.value) as Level)}
-          >
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
+          <span className="hint">nível {level}</span>
         </div>
 
-        <div className="stack" style={{ gap: 2, marginBottom: 12 }}>
+        <div className="pick-list">
           {eligible.map((character) => {
             const chosen = picked.includes(character.id)
             return (
               <button
                 key={character.id}
-                className={`roster-item ${chosen ? 'active' : ''}`}
+                className={`pick ${chosen ? 'is-on' : ''}`}
                 onClick={() =>
                   setPicked((previous) =>
                     chosen
@@ -650,15 +649,15 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
                   )
                 }
               >
-                <span className="name">{character.name}</span>
+                <span>{character.name}</span>
                 {chosen ? (
-                  <span className="badge on">{picked.indexOf(character.id) + 1}</span>
+                  <span className="pick-slot">{picked.indexOf(character.id) + 1}</span>
                 ) : null}
               </button>
             )
           })}
           {eligible.length === 0 ? (
-            <p className="faint">
+            <p className="hint" style={{ margin: '4px 6px' }}>
               Nenhum personagem com versão Lv{level}. Só entra na sala Lv{level} quem tem a
               versão daquele nível.
             </p>
@@ -666,12 +665,12 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
         </div>
 
         {error ? (
-          <div className="errors" style={{ marginBottom: 10 }}>
+          <div className="errors" style={{ marginBottom: 12 }}>
             {error}
           </div>
         ) : null}
 
-        <label className="check">
+        <label className="check" style={{ marginBottom: 12 }}>
           <input
             type="checkbox"
             checked={closed}
@@ -681,7 +680,7 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
         </label>
 
         <button
-          className="primary block"
+          className="btn is-steel btn-block"
           onClick={createRoom}
           disabled={phase.kind === 'connecting'}
         >
@@ -689,30 +688,33 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
         </button>
       </div>
 
-      <div className="panel">
-        <div className="panel-head">
-          <h3>Salas abertas</h3>
-          <div className="spacer" />
-          <button onClick={() => send({ type: 'list_rooms' })}>Atualizar</button>
+      <div className="plate">
+        <div className="plate-head">
+          <h2 className="plate-title">Salas abertas</h2>
+          <span className="plate-rule" />
+          <button className="btn" onClick={() => send({ type: 'list_rooms' })}>
+            Atualizar
+          </button>
         </div>
 
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className="bar-row" style={{ marginBottom: 8 }}>
           <input
-            className="code-input"
+            className="field code-field"
             placeholder="CÓDIGO"
             maxLength={5}
             value={joinCode}
             onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
           />
           <button
-            className="primary"
+            className="btn is-steel"
             disabled={joinCode.length < 5}
             onClick={() => joinRoom(joinCode, format)}
           >
             Entrar
           </button>
         </div>
-        <p className="faint" style={{ marginTop: -6 }}>
+
+        <p className="plate-note">
           Entrando por código, confira que o formato acima é o mesmo da sala.
         </p>
 
@@ -720,19 +722,19 @@ export function OnlinePanel({ roster, level, onLevelChange }: OnlinePanelProps) 
           {rooms.map((room) => (
             <button
               key={room.code}
-              className="room-row"
+              className="room"
               onClick={() => joinRoom(room.code, room.format)}
             >
               <code>{room.code}</code>
-              <span className="host">{room.host}</span>
-              <span className="rules">
+              <span className="room-host">{room.host}</span>
+              <span className="room-rules">
                 {room.format}v{room.format} · Lv{room.level}
               </span>
-              <span className="faint">{formatWait(room.waitingSec)}</span>
+              <span className="room-wait">{formatWait(room.waitingSec)}</span>
             </button>
           ))}
           {rooms.length === 0 ? (
-            <p className="faint">
+            <p className="hint" style={{ margin: '6px 2px' }}>
               Nenhuma sala aberta. Abra a sua — ela aparece aqui para os outros.
             </p>
           ) : null}

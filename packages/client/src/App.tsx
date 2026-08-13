@@ -268,14 +268,16 @@ export function App() {
         ) : null}
 
         {route.name === 'roster' || route.name === 'build' ? (
-          <div className="cols editor">
+          <div className="bench">
             {/* ------------------------------------------------------ acervo */}
-            <aside>
-              <div className="panel">
-                <div className="panel-head">
-                  <h3>Acervo</h3>
-                  <div className="spacer" />
-                  <span className="faint">{roster.length}</span>
+            <aside className="bench-rail">
+              <div className="plate roster">
+                <div className="plate-head">
+                  <h2 className="plate-title">Acervo</h2>
+                  <span className="plate-rule" />
+                  <span className="tally">
+                    <b>{roster.length}</b>
+                  </span>
                 </div>
 
                 <div className="roster-list">
@@ -289,91 +291,91 @@ export function App() {
                   ))}
 
                   {roster.length === 0 ? (
-                    <p className="faint" style={{ margin: '4px 2px' }}>
+                    <p className="hint" style={{ margin: '4px 6px' }}>
                       Nenhum personagem ainda.
                     </p>
                   ) : null}
                 </div>
 
-                <button className="primary block" onClick={addCharacter}>
-                  + Novo personagem
+                <button className="btn is-steel btn-block" onClick={addCharacter}>
+                  Novo personagem
                 </button>
               </div>
             </aside>
 
             {/* ----------------------------------------------------- edição */}
-            <div>
+            <div className="bench-main">
               {selected ? (
                 <>
-                  <div className="panel character-head">
-                    <div className="identity">
-                      <span className="portrait">
-                        <Sprite id={selected.sprite} size={52} />
-                      </span>
+                  <div className="plate char-head">
+                    <span className="char-plate is-lg">
+                      <Sprite id={selected.sprite} size={52} />
+                    </span>
 
-                      <div className="identity-body">
-                        <input
-                          className="name-input"
-                          value={selected.name}
-                          onChange={(event) =>
-                            updateSelected((character) => ({
-                              ...character,
-                              name: event.target.value,
-                            }))
-                          }
-                        />
-                        <div className="sprite-picker">
-                          {SPRITES.map((sprite) => (
-                            <button
-                              key={sprite.id}
-                              className={`sprite-swatch ${
-                                (selected.sprite ?? DEFAULT_SPRITE) === sprite.id ? 'active' : ''
-                              }`}
-                              title={sprite.name}
-                              onClick={() =>
-                                updateSelected((character) => ({
-                                  ...character,
-                                  sprite: sprite.id,
-                                }))
-                              }
-                            >
-                              <Sprite id={sprite.id} size={30} />
-                            </button>
-                          ))}
-                        </div>
+                    <div className="char-head-body">
+                      <input
+                        className="field name-field"
+                        value={selected.name}
+                        onChange={(event) =>
+                          updateSelected((character) => ({
+                            ...character,
+                            name: event.target.value,
+                          }))
+                        }
+                      />
+
+                      <div className="skins">
+                        {SPRITES.map((sprite) => (
+                          <button
+                            key={sprite.id}
+                            className={`skin ${
+                              (selected.sprite ?? DEFAULT_SPRITE) === sprite.id ? 'is-on' : ''
+                            }`}
+                            title={sprite.name}
+                            onClick={() =>
+                              updateSelected((character) => ({
+                                ...character,
+                                sprite: sprite.id,
+                              }))
+                            }
+                          >
+                            <Sprite id={sprite.id} size={28} />
+                          </button>
+                        ))}
                       </div>
 
-                      <div className="identity-actions">
-                        {build ? (
-                          <button
-                            onClick={() => {
-                              void navigator.clipboard.writeText(
-                                buildShareUrl(build, selected.name, selected.sprite),
-                              )
-                              setNotice('Link da build copiado.')
-                            }}
-                          >
-                            Copiar link
-                          </button>
-                        ) : null}
-                        <button className="danger" onClick={() => void removeSelected()}>
-                          Excluir
-                        </button>
+                      {/* Havia um seletor de versão aqui, com uma aba por nível. Com o nível 50
+                          removido sobrou uma aba só, e uma aba sozinha não é uma escolha — é um
+                          rótulo com aparência de botão. O nível virou o rótulo que ele já era. */}
+                      <div className="char-meta">
+                        <span className="tag">Lv{level}</span>
+                        <span>{build ? 'com build' : 'sem build'}</span>
                       </div>
                     </div>
 
-                    {/* Havia um seletor de versão aqui, com uma aba por nível. Com o nível 50
-                        removido sobrou uma aba só, e uma aba sozinha não é uma escolha — é um
-                        rótulo com aparência de botão. O que restou de útil é a ação. */}
-                    {build ? (
-                      <div className="version-bar">
-                        <span className="version-tag mono">Lv{level}</span>
-                        <div className="spacer" style={{ flex: 1 }} />
-                        <button className="ghost" onClick={toggleVersion}>
+                    <div className="char-actions">
+                      {build ? (
+                        <button
+                          className="btn"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(
+                              buildShareUrl(build, selected.name, selected.sprite),
+                            )
+                            setNotice('Link da build copiado.')
+                          }}
+                        >
+                          Copiar link
+                        </button>
+                      ) : null}
+                      {build ? (
+                        <button className="btn is-danger" onClick={toggleVersion}>
                           Apagar build
                         </button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                      <button className="btn is-danger" onClick={() => void removeSelected()}>
+                        Excluir
+                      </button>
+                    </div>
                   </div>
 
                   {build ? (
@@ -382,38 +384,40 @@ export function App() {
                       <SimulatePanel build={build} name={selected.name} />
                     </>
                   ) : (
-                    <div className="panel empty-state">
-                      <p className="muted">Este personagem ainda não tem build.</p>
-                      <p className="faint">
+                    <div className="plate blank">
+                      <p className="lead">Este personagem ainda não tem build.</p>
+                      <p className="hint">
                         Uma build são {level} pontos repartidos entre até três classes, mais a
                         arma que elas concedem.
                       </p>
-                      <button className="primary" onClick={toggleVersion}>
+                      <button className="btn is-steel" onClick={toggleVersion}>
                         Criar build
                       </button>
                     </div>
                   )}
                 </>
               ) : (
-                <div className="panel empty-state">
-                  <p className="muted">Selecione um personagem, ou crie um novo.</p>
-                  <button className="primary" onClick={addCharacter}>
-                    + Novo personagem
+                <div className="plate blank">
+                  <p className="lead">Selecione um personagem, ou crie um novo.</p>
+                  <p className="hint">
+                    O acervo é o único lugar onde se investe esforço: o time da partida é
+                    montado na hora, a partir dele.
+                  </p>
+                  <button className="btn is-steel" onClick={addCharacter}>
+                    Novo personagem
                   </button>
                 </div>
               )}
             </div>
 
             {/* --------------------------------------------------- resultado */}
-            <aside>{build ? <StatsPanel build={build} /> : null}</aside>
+            <aside className="bench-sheet">{build ? <StatsPanel build={build} /> : null}</aside>
           </div>
         ) : null}
 
         {route.name === 'local' ? <LocalBattle roster={roster} level={level} /> : null}
 
-        {route.name === 'online' ? (
-          <OnlinePanel roster={roster} level={level} onLevelChange={setLevel} />
-        ) : null}
+        {route.name === 'online' ? <OnlinePanel roster={roster} level={level} /> : null}
       </main>
     </div>
   )
@@ -443,31 +447,21 @@ function RosterCard({
   const mixed = (summary?.classes.filter((entry) => entry.points > 0).length ?? 0) > 1
   const weapon = summary ? CATALOG.weapons.get(summary.weaponId) : undefined
 
+  // As medalhas de nível saíram junto com o seletor de versão: com um nível só, todo cartão
+  // mostrava a mesma medalha acesa, e uma marca que nunca varia não distingue nada.
   return (
-    <button className={`roster-card ${active ? 'active' : ''}`} onClick={onSelect}>
-      <span className="roster-portrait">
+    <button className={`char-card ${active ? 'is-on' : ''}`} onClick={onSelect}>
+      <span className="char-plate">
         <Sprite id={character.sprite} size={30} />
       </span>
 
-      <span className="roster-body">
-        <span className="roster-name">{character.name}</span>
-        <span className="roster-sub faint">
+      <span className="char-id">
+        <span className="char-name">{character.name}</span>
+        <span className="char-line">
           {klass
             ? `${klass.name}${mixed ? ' +' : ''}${weapon ? ` · ${weapon.name}` : ''}`
             : 'sem build'}
         </span>
-      </span>
-
-      <span className="roster-levels">
-        {LEVELS.map((level) => (
-          <span
-            key={level}
-            className={`badge ${character.versions[level] ? 'on' : ''}`}
-            title={character.versions[level] ? `Tem versão Lv${level}` : `Sem versão Lv${level}`}
-          >
-            {level}
-          </span>
-        ))}
       </span>
     </button>
   )
@@ -512,37 +506,48 @@ function LocalBattle({ roster, level }: { readonly roster: readonly CharacterDef
   }
 
   return (
-    <div className="panel" style={{ maxWidth: 560 }}>
-      <div className="panel-head">
-        <h3>Batalha local (hotseat)</h3>
-      </div>
-
-      <div className="row" style={{ marginBottom: 12 }}>
-        <span className="faint">Formato</span>
-        <select value={format} onChange={(event) => setFormat(Number(event.target.value))}>
-          {[1, 2, 3, 4, 5].map((size) => (
-            <option key={size} value={size}>
-              {size}v{size}
-              {size === 5 ? ' (canônico)' : ''}
-            </option>
-          ))}
-        </select>
-        <span className="faint">
-          nível {level} · {map?.name ?? 'sem mapa'}
+    <div className="plate" style={{ maxWidth: 560 }}>
+      <div className="plate-head">
+        <h2 className="plate-title">Treino</h2>
+        <span className="plate-rule" />
+        <span className="tally">
+          <b>{eligible.length}</b> no acervo
         </span>
       </div>
 
-      <p className="faint">
-        Os dois times são montados a partir dos {eligible.length} personagens do acervo com
-        versão Lv{level}, com deslocamento de um slot entre eles.
+      <p className="plate-note">
+        Hotseat: os dois times saem do mesmo acervo, com deslocamento de um slot entre eles.
+        Serve para sentir o combate sem depender de servidor nem de outro jogador.
       </p>
+
+      <div className="bar-row" style={{ marginBottom: 14 }}>
+        <label className="field-set">
+          <span>Formato</span>
+          <select
+            className="field"
+            value={format}
+            onChange={(event) => setFormat(Number(event.target.value))}
+          >
+            {[1, 2, 3, 4, 5].map((size) => (
+              <option key={size} value={size}>
+                {size}v{size}
+                {size === 5 ? ' (canônico)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <span className="hint">
+          nível {level} · {map?.name ?? 'sem mapa'}
+        </span>
+      </div>
 
       {eligible.length === 0 ? (
         <div className="errors">
           Nenhum personagem com versão Lv{level}. Crie um no acervo primeiro.
         </div>
       ) : (
-        <button className="primary" onClick={() => setStarted(true)}>
+        <button className="btn is-steel" onClick={() => setStarted(true)}>
           Começar {format}v{format}
         </button>
       )}
